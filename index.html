@@ -274,7 +274,7 @@
 </nav>
 
 <script>
-  const DB_NAME = "PtasznikDB", STORE_NAME = "birds";
+  const DB_NAME = "PtasznikDB", STORE_NAME = "birds", BUILD_TAG = "debug-blad-v2";
   let db, currentImageBase64 = "";
 
   function initDB() {
@@ -365,9 +365,10 @@
   });
 
   function setStatus(msg, type) {
+    const raw = String(msg || "");
     const text = type === "error"
-      ? (String(msg || "").startsWith("BLAD:") ? String(msg) : "BLAD: " + String(msg || "Nieznany błąd"))
-      : String(msg || "");
+      ? (raw.startsWith("BLAD:") ? raw : `BLAD [${BUILD_TAG}]: ${raw || "Nieznany błąd"}`)
+      : raw;
     statusMsg.textContent = text;
     statusMsg.className = "status-msg " + (type || "");
   }
