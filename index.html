@@ -232,7 +232,7 @@
         <label>Silnik rozpoznawania</label>
         <select id="sProvider" onchange="saveSettings()">
           <option value="grok">Grok API (xAI)</option>
-          <option value="gemini">Gemini API (Google AI Studio)</option>
+          <option value="gemini">Gemini API (Interactions)</option>
           <option value="manual">Tylko wpis ręczny (0 zł)</option>
         </select>
       </div>
@@ -241,8 +241,9 @@
         <div class="field"><label>Model Groka</label><input type="text" id="sGrokModel" value="grok-4.1-fast" oninput="saveSettings()" /></div>
       </div>
       <div id="geminiSettings" class="hidden">
-        <div class="field"><label>Klucz API Gemini</label><input type="password" id="sGeminiKey" placeholder="AIza..." oninput="saveSettings()" /></div>
+        <div class="field"><label>Klucz API Gemini (AQ.Ab8...)</label><input type="password" id="sGeminiKey" placeholder="AQ.Ab8..." oninput="saveSettings()" /></div>
         <div class="field"><label>Model Gemini</label><input type="text" id="sGeminiModel" value="gemini-2.5-flash" oninput="saveSettings()" /></div>
+        <div class="hint">Wysyła klucz w nagłówku <code>x-goog-api-key</code> na <code>/v1beta/interactions</code>.</div>
       </div>
       <div class="hint">Klucze zapisują się wyłącznie lokalnie (<code>localStorage</code>).</div>
     </div>
@@ -362,6 +363,24 @@
 
   const PROMPT = 'Rozpoznaj gatunek ptaka ze zdjęcia. Zwróć WYŁĄCZNIE poprawny obiekt JSON bez markdowna: {"gatunek_pl":"","gatunek_lac":"","pewnosc_procent":"","siedlisko":"","status_ochrony":"","ciekawostka":""}';
 
+  function extractTextFromGeminiResponse(data) {
+    if (typeof data?.output_text === "string") return data.output_text;
+    if (Array.isArray(data?.outputs)) {
+      const texts = data.outputs
+        .map(o => o?.text ?? o?.content?.map?.(c => c?.text || "").join("") ?? "")
+        .filter(Boolean);
+      if (texts.length) return texts.join("\n");
+    }
+    if (Array.isArray(data?.output)) {
+      const texts = data.output
+        .map(o => o?.text ?? o?.content?.map?.(c => c?.text || "").join("") ?? "")
+        .filter(Boolean);
+      if (texts.length) return texts.join("\n");
+    }
+    const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    return candidateText || "";
+  }
+
   async function analyzeCurrentImage() {
     if (!currentImageBase64) return;
     const s = JSON.parse(localStorage.getItem("ptasznik_settings") || "{}"), p = s.provider || "grok";
@@ -384,20 +403,30 @@
         raw = (await res.json()).choices?.[0]?.message?.content || "";
       } else if (p === "gemini") {
         if (!s.geminiKey) throw new Error("Wklej klucz API Gemini w Ustawieniach.");
-        const m = s.geminiModel || "gemini-2.5-flash";
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${s.geminiKey}`, {
+        const model = (s.geminiModel || "gemini-2.5-flash").trim();
+        const base64Clean = currentImageBase64.split(",")[1];
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": s.geminiKey.trim()
+          },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: "image/jpeg", data: currentImageBase64.split(",")[1] } }] }],
-            generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
+            model,
+            input: [
+              { type: "text", text: PROMPT },
+              { type: "image", inline_data: { mime_type: "image/jpeg", data: base64Clean } }
+            ]
           })
         });
-        if (!res.ok) throw new Error("Błąd API Gemini: " + res.status);
-        raw = (await res.json()).candidates?.[0]?.content?.parts?.[0]?.text || "";
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => "");
+          throw new Error(`Błąd API Gemini ${res.status}${errBody ? ": " + errBody.slice(0, 140) : ""}`);
+        }
+        raw = extractTextFromGeminiResponse(await res.json());
       }
       const match = raw.match(/\{[\s\S]*\}/);
-      if (!match) throw new Error("Brak poprawnego JSON.");
+      if (!match) throw new Error("Brak poprawnego JSON w odpowiedzi modelu.");
       const d = JSON.parse(match[0]);
       fName.value = d.gatunek_pl || "";
       fLatin.value = d.gatunek_lac || "";
