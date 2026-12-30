@@ -415,13 +415,13 @@
             model,
             input: [
               { type: "text", text: PROMPT },
-              { type: "image", inline_data: { mime_type: "image/jpeg", data: base64Clean } }
+              { type: "image", mime_type: "image/jpeg", data: base64Clean }
             ]
           })
         });
         if (!res.ok) {
           const errBody = await res.text().catch(() => "");
-          throw new Error(`Błąd API Gemini ${res.status}${errBody ? ": " + errBody.slice(0, 140) : ""}`);
+          throw new Error(`Błąd API Gemini ${res.status}${errBody ? ": " + errBody.slice(0, 220) : ""}`);
         }
         raw = extractTextFromGeminiResponse(await res.json());
       }
