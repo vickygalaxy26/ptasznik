@@ -126,7 +126,14 @@
 
     .field textarea { min-height: 70px; resize: vertical; }
 
-    .status-msg { padding: 10px 12px; border-radius: 10px; font-size: 0.88rem; margin-top: 10px; display: none; }
+    .status-msg {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      margin-top: 10px;
+      display: none;
+      word-break: break-word;
+    }
     .status-msg.info { display: block; background: #e0f2fe; color: #0369a1; }
     .status-msg.error { display: block; background: #fee2e2; color: var(--danger); }
     .status-msg.ok { display: block; background: #dcfce7; color: #166534; }
@@ -363,22 +370,45 @@
 
   const PROMPT = 'Rozpoznaj gatunek ptaka ze zdjęcia. Zwróć WYŁĄCZNIE poprawny obiekt JSON bez markdowna: {"gatunek_pl":"","gatunek_lac":"","pewnosc_procent":"","siedlisko":"","status_ochrony":"","ciekawostka":""}';
 
+  function collectStringsDeep(node, acc) {
+    if (!node) return;
+    if (typeof node === "string") {
+      acc.push(node);
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach(item => collectStringsDeep(item, acc));
+      return;
+    }
+    if (typeof node === "object") {
+      if (typeof node.text === "string") acc.push(node.text);
+      if (node.content) collectStringsDeep(node.content, acc);
+      if (node.parts) collectStringsDeep(node.parts, acc);
+      if (node.outputs) collectStringsDeep(node.outputs, acc);
+      if (node.output) collectStringsDeep(node.output, acc);
+      if (node.candidates) collectStringsDeep(node.candidates, acc);
+    }
+  }
+
   function extractTextFromGeminiResponse(data) {
-    if (typeof data?.output_text === "string") return data.output_text;
-    if (Array.isArray(data?.outputs)) {
-      const texts = data.outputs
-        .map(o => o?.text ?? o?.content?.map?.(c => c?.text || "").join("") ?? "")
-        .filter(Boolean);
-      if (texts.length) return texts.join("\n");
+    if (typeof data?.output_text === "string" && data.output_text.trim()) return data.output_text;
+    const chunks = [];
+    collectStringsDeep(data, chunks);
+    return chunks.join("\n").trim();
+  }
+
+  function parseJsonFromModelText(raw) {
+    const cleaned = String(raw || "")
+      .replace(/```json\s*/gi, "")
+      .replace(/```\s*/g, "")
+      .trim();
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    try {
+      return JSON.parse(match[0]);
+    } catch {
+      return null;
     }
-    if (Array.isArray(data?.output)) {
-      const texts = data.output
-        .map(o => o?.text ?? o?.content?.map?.(c => c?.text || "").join("") ?? "")
-        .filter(Boolean);
-      if (texts.length) return texts.join("\n");
-    }
-    const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    return candidateText || "";
   }
 
   async function analyzeCurrentImage() {
@@ -386,6 +416,7 @@
     const s = JSON.parse(localStorage.getItem("ptasznik_settings") || "{}"), p = s.provider || "grok";
     analyzeBtn.disabled = true;
     setStatus("Analizuję...", "info");
+    let rawForDebug = "";
     try {
       let raw = "";
       if (p === "grok") {
@@ -419,15 +450,19 @@
             ]
           })
         });
+        const data = await res.json().catch(() => null);
         if (!res.ok) {
-          const errBody = await res.text().catch(() => "");
+          const errBody = data ? JSON.stringify(data) : "";
           throw new Error(`Błąd API Gemini ${res.status}${errBody ? ": " + errBody.slice(0, 220) : ""}`);
         }
-        raw = extractTextFromGeminiResponse(await res.json());
+        raw = extractTextFromGeminiResponse(data);
+        rawForDebug = raw || JSON.stringify(data);
       }
-      const match = raw.match(/\{[\s\S]*\}/);
-      if (!match) throw new Error("Brak poprawnego JSON w odpowiedzi modelu.");
-      const d = JSON.parse(match[0]);
+      if (!rawForDebug) rawForDebug = raw;
+      const d = parseJsonFromModelText(raw);
+      if (!d) {
+        throw new Error("Brak poprawnego JSON w odpowiedzi modelu. Odpowiedź: " + (rawForDebug || "(pusta)").slice(0, 240));
+      }
       fName.value = d.gatunek_pl || "";
       fLatin.value = d.gatunek_lac || "";
       fConf.value = d.pewnosc_procent || "";
