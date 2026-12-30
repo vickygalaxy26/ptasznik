@@ -274,7 +274,7 @@
 </nav>
 
 <script>
-  const DB_NAME = "PtasznikDB", STORE_NAME = "birds", BUILD_TAG = "debug-blad-v3";
+  const DB_NAME = "PtasznikDB", STORE_NAME = "birds", BUILD_TAG = "interactions-v5";
   let db, currentImageBase64 = "";
 
   function initDB() {
@@ -373,38 +373,38 @@
     statusMsg.className = "status-msg " + (type || "");
   }
 
-  const PROMPT = 'Rozpoznaj gatunek ptaka ze zdjęcia. Zwróć WYŁĄCZNIE poprawny obiekt JSON bez markdowna: {"gatunek_pl":"","gatunek_lac":"","pewnosc_procent":"","siedlisko":"","status_ochrony":"","ciekawostka":""}';
+  const PROMPT = 'Rozpoznaj gatunek ptaka ze zdjęcia. Zwróć WYŁĄCZNIE krótki obiekt JSON bez markdowna: {"gatunek_pl":"","gatunek_lac":"","pewnosc_procent":"","siedlisko":"","status_ochrony":"","ciekawostka":""}';
 
-  const META_KEYS = new Set(["id", "status", "usage", "created", "created_at", "model", "object", "role", "type"]);
+  const SKIP_KEYS = new Set(["id", "status", "usage", "created", "updated", "service_tier", "object", "model", "thought_signature", "signature"]);
 
-  function collectStringsDeep(node, acc, depth = 0) {
+  function collectTextFromSteps(node, acc, depth = 0) {
     if (!node || depth > 8) return;
     if (typeof node === "string") {
-      const trimmed = node.trim();
-      if (trimmed) acc.push(trimmed);
+      const t = node.trim();
+      if (t) acc.push(t);
       return;
     }
     if (Array.isArray(node)) {
-      node.forEach(item => collectStringsDeep(item, acc, depth + 1));
+      node.forEach(item => collectTextFromSteps(item, acc, depth + 1));
       return;
     }
     if (typeof node === "object") {
+      if (node.type === "thought") return;
       if (typeof node.text === "string" && node.text.trim()) acc.push(node.text.trim());
-      if (typeof node.value === "string" && node.value.trim()) acc.push(node.value.trim());
       for (const [k, v] of Object.entries(node)) {
-        if (META_KEYS.has(k) && typeof v !== "object") continue;
-        if (k === "usage") continue;
-        collectStringsDeep(v, acc, depth + 1);
+        if (SKIP_KEYS.has(k)) continue;
+        collectTextFromSteps(v, acc, depth + 1);
       }
     }
   }
 
   function extractTextFromGeminiResponse(data) {
     if (!data) return "";
-    if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text;
-    const chunks = [];
-    collectStringsDeep(data, chunks);
-    return chunks.join("\n").trim();
+    if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim();
+    const acc = [];
+    if (Array.isArray(data.steps)) collectTextFromSteps(data.steps, acc);
+    if (!acc.length) collectTextFromSteps(data, acc);
+    return acc.join("\n").trim();
   }
 
   function parseJsonFromModelText(raw) {
@@ -412,13 +412,33 @@
       .replace(/```json\s*/gi, "")
       .replace(/```\s*/g, "")
       .trim();
-    const match = cleaned.match(/\{[\s\S]*\}/);
-    if (!match) return null;
-    try {
-      return JSON.parse(match[0]);
-    } catch {
-      return null;
+
+    const startIdx = cleaned.indexOf('{"gatunek_pl"');
+    const candidate = startIdx >= 0 ? cleaned.slice(startIdx) : cleaned;
+    const match = candidate.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        return JSON.parse(match[0]);
+      } catch {}
     }
+
+    const pick = key => {
+      const m = candidate.match(new RegExp(`"${key}"\\s*:\\s*"([^"]*)`));
+      return m ? m[1] : "";
+    };
+    const gatunek_pl = pick("gatunek_pl");
+    const gatunek_lac = pick("gatunek_lac");
+    if (gatunek_pl || gatunek_lac) {
+      return {
+        gatunek_pl,
+        gatunek_lac,
+        pewnosc_procent: pick("pewnosc_procent"),
+        siedlisko: pick("siedlisko"),
+        status_ochrony: pick("status_ochrony"),
+        ciekawostka: pick("ciekawostka")
+      };
+    }
+    return null;
   }
 
   async function analyzeCurrentImage() {
@@ -427,7 +447,6 @@
     analyzeBtn.disabled = true;
     setStatus("Analizuję...", "info");
     let rawForDebug = "";
-    let keysInfo = "";
     try {
       let raw = "";
       if (p === "grok") {
@@ -469,20 +488,12 @@
         if (!res.ok) {
           throw new Error(`API Gemini ${res.status}: ${(rawBody || "(brak treści)").slice(0, 350)}`);
         }
-        if (data && typeof data === "object") {
-          keysInfo = Object.keys(data).join(",");
-        }
         raw = data ? extractTextFromGeminiResponse(data) : rawBody;
         rawForDebug = raw || rawBody;
       }
-      if (!rawForDebug) rawForDebug = raw;
       const d = parseJsonFromModelText(raw);
       if (!d) {
-        throw new Error(
-          "Brak poprawnego JSON w odpowiedzi modelu." +
-          (keysInfo ? `\nKEYS: ${keysInfo}` : "") +
-          "\nRAW: " + (rawForDebug || "(pusta)").slice(0, 420)
-        );
+        throw new Error("Brak poprawnego JSON w odpowiedzi modelu.\nRAW: " + (rawForDebug || "(pusta)").slice(0, 420));
       }
       fName.value = d.gatunek_pl || "";
       fLatin.value = d.gatunek_lac || "";
