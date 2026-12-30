@@ -133,6 +133,7 @@
       margin-top: 10px;
       display: none;
       word-break: break-word;
+      white-space: pre-wrap;
     }
     .status-msg.info { display: block; background: #e0f2fe; color: #0369a1; }
     .status-msg.error { display: block; background: #fee2e2; color: var(--danger); }
@@ -364,7 +365,10 @@
   });
 
   function setStatus(msg, type) {
-    statusMsg.textContent = msg;
+    const text = type === "error"
+      ? (String(msg || "").startsWith("BLAD:") ? String(msg) : "BLAD: " + String(msg || "Nieznany błąd"))
+      : String(msg || "");
+    statusMsg.textContent = text;
     statusMsg.className = "status-msg " + (type || "");
   }
 
@@ -430,8 +434,10 @@
             messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url: currentImageBase64 } }] }]
           })
         });
-        if (!res.ok) throw new Error("Błąd API Grok: " + res.status);
-        raw = (await res.json()).choices?.[0]?.message?.content || "";
+        const text = await res.text().catch(() => "");
+        if (!res.ok) throw new Error(`API Grok ${res.status}: ${text.slice(0, 300)}`);
+        raw = JSON.parse(text)?.choices?.[0]?.message?.content || "";
+        rawForDebug = raw || text;
       } else if (p === "gemini") {
         if (!s.geminiKey) throw new Error("Wklej klucz API Gemini w Ustawieniach.");
         const model = (s.geminiModel || "gemini-3.5-flash-lite").trim();
@@ -450,18 +456,19 @@
             ]
           })
         });
-        const data = await res.json().catch(() => null);
+        const rawBody = await res.text().catch(() => "");
+        let data = null;
+        try { data = JSON.parse(rawBody); } catch {}
         if (!res.ok) {
-          const errBody = data ? JSON.stringify(data) : "";
-          throw new Error(`Błąd API Gemini ${res.status}${errBody ? ": " + errBody.slice(0, 220) : ""}`);
+          throw new Error(`API Gemini ${res.status}: ${(rawBody || "(brak treści)").slice(0, 350)}`);
         }
-        raw = extractTextFromGeminiResponse(data);
-        rawForDebug = raw || JSON.stringify(data);
+        raw = data ? extractTextFromGeminiResponse(data) : rawBody;
+        rawForDebug = raw || rawBody;
       }
       if (!rawForDebug) rawForDebug = raw;
       const d = parseJsonFromModelText(raw);
       if (!d) {
-        throw new Error("Brak poprawnego JSON w odpowiedzi modelu. Odpowiedź: " + (rawForDebug || "(pusta)").slice(0, 240));
+        throw new Error("Brak poprawnego JSON w odpowiedzi modelu.\nRAW: " + (rawForDebug || "(pusta)").slice(0, 400));
       }
       fName.value = d.gatunek_pl || "";
       fLatin.value = d.gatunek_lac || "";
@@ -471,7 +478,7 @@
       fFact.value = d.ciekawostka || "";
       setStatus("Rozpoznano! Sprawdź i zapisz.", "ok");
     } catch (err) {
-      setStatus(err.message, "error");
+      setStatus(err?.message || String(err), "error");
     } finally {
       updateProviderUI();
     }
