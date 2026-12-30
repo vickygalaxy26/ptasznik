@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ptasznik" />
+  <meta name="theme-color" content="#1f3a2e" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Ptasznik – Twój Atlas Ptaków</title>
+  <style>
+    :root {
+      --bg: #f4f6f3;
+      --card: #ffffff;
+      --primary: #1f3a2e;
+      --text: #1c2420;
+      --muted: #5c6b63;
+      --border: #dde3de;
+      --danger: #b91c1c;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 92px;
+    }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 20px;
+      padding-top: max(16px, env(safe-area-inset-top));
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+
+    header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+
+    .badge {
+      font-size: 0.72rem;
+      background: rgba(255,255,255,0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    main { max-width: 600px; margin: 0 auto; padding: 16px; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px 16px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: #e8ede9; color: var(--primary); }
+
+    .preview-box {
+      width: 100%;
+      min-height: 200px;
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #fafbf9;
+      margin-bottom: 14px;
+    }
+
+    .preview-box img { width: 100%; max-height: 360px; object-fit: cover; display: block; }
+    .preview-placeholder { text-align: center; color: var(--muted); padding: 24px; font-size: 0.92rem; }
+
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+
+    .field textarea { min-height: 70px; resize: vertical; }
+
+    .status-msg { padding: 10px 12px; border-radius: 10px; font-size: 0.88rem; margin-top: 10px; display: none; }
+    .status-msg.info { display: block; background: #e0f2fe; color: #0369a1; }
+    .status-msg.error { display: block; background: #fee2e2; color: var(--danger); }
+    .status-msg.ok { display: block; background: #dcfce7; color: #166534; }
+
+    .bird-card { display: flex; gap: 12px; align-items: flex-start; }
+    .bird-thumb { width: 90px; height: 90px; border-radius: 12px; object-fit: cover; flex-shrink: 0; background: #e8ede9; }
+    .bird-info { flex: 1; min-width: 0; }
+    .bird-name { font-size: 1.05rem; font-weight: 700; margin: 0 0 2px; }
+    .bird-latin { font-size: 0.8rem; color: var(--muted); font-style: italic; margin: 0 0 6px; }
+    .bird-meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; }
+    .bird-fact { font-size: 0.85rem; line-height: 1.35; margin: 0 0 8px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .chip { font-size: 0.72rem; background: #edf2ee; color: var(--primary); padding: 3px 8px; border-radius: 6px; font-weight: 600; }
+    .delete-link { font-size: 0.78rem; color: var(--danger); background: none; border: none; padding: 0; cursor: pointer; font-weight: 600; }
+
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: flex;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      z-index: 30;
+    }
+
+    nav button {
+      flex: 1;
+      background: none;
+      border: none;
+      padding: 10px 4px 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      flex-wrap: nowrap;
+    }
+
+    nav button.active { color: var(--primary); }
+    nav button .icon { font-size: 1.25rem; }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .hint { font-size: 0.78rem; color: var(--muted); line-height: 1.4; margin-top: 6px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Ptasznik</h1>
+  <span class="badge" id="activeProviderBadge">Grok</span>
+</header>
+<main>
+  <section id="tab-add" class="tab-content active">
+    <div class="card">
+      <div class="preview-box" id="previewBox">
+        <div class="preview-placeholder" id="previewPlaceholder">
+          Wybierz zdjęcie z galerii lub zrób nowe telefonem.<br/>
+          <small>Kompresja do max 1024 px przed wysyłką.</small>
+        </div>
+        <img id="previewImg" class="hidden" alt="Podgląd ptaka" />
+      </div>
+      <input type="file" id="fileInput" accept="image/*" class="hidden" />
+      <div class="row-2" style="margin-bottom:10px;">
+        <button class="btn btn-secondary" type="button" onclick="triggerFile(false)">Galeria / Plik</button>
+        <button class="btn btn-secondary" type="button" onclick="triggerFile(true)">Aparat</button>
+      </div>
+      <button class="btn btn-primary" id="analyzeBtn" type="button" onclick="analyzeCurrentImage()" disabled>Rozpoznaj ptaka przez AI</button>
+      <div id="statusMsg" class="status-msg"></div>
+    </div>
+
+    <div class="card">
+      <div class="field"><label>Gatunek (PL)</label><input type="text" id="fName" placeholder="np. Modraszka" /></div>
+      <div class="row-2">
+        <div class="field"><label>Nazwa łacińska</label><input type="text" id="fLatin" placeholder="Cyanistes caeruleus" /></div>
+        <div class="field"><label>Pewność (%)</label><input type="text" id="fConf" placeholder="np. 95%" /></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Siedlisko</label><input type="text" id="fHabitat" placeholder="np. Park, las liściasty" /></div>
+        <div class="field"><label>Status ochrony</label><input type="text" id="fStatus" placeholder="np. Chroniony / LC" /></div>
+      </div>
+      <div class="field"><label>Ciekawostka / cechy rozpoznawcze</label><textarea id="fFact"></textarea></div>
+      <div class="field"><label>Miejsce obserwacji</label><input type="text" id="fLocation" /></div>
+      <button class="btn btn-primary" type="button" onclick="saveBird()">Zapisz w moim archiwum</button>
+    </div>
+  </section>
+
+  <section id="tab-archive" class="tab-content">
+    <div class="card" style="padding:12px 16px;">
+      <div class="field" style="margin:0;"><input type="text" id="searchInput" placeholder="Szukaj w archiwum..." oninput="renderArchive()" /></div>
+    </div>
+    <div id="archiveList"></div>
+  </section>
+
+  <section id="tab-settings" class="tab-content">
+    <div class="card">
+      <div class="field">
+        <label>Silnik rozpoznawania</label>
+        <select id="sProvider" onchange="saveSettings()">
+          <option value="grok">Grok API (xAI)</option>
+          <option value="gemini">Gemini API (Google AI Studio)</option>
+          <option value="manual">Tylko wpis ręczny (0 zł)</option>
+        </select>
+      </div>
+      <div id="grokSettings">
+        <div class="field"><label>Klucz API xAI (Grok)</label><input type="password" id="sGrokKey" placeholder="xai-..." oninput="saveSettings()" /></div>
+        <div class="field"><label>Model Groka</label><input type="text" id="sGrokModel" value="grok-4.1-fast" oninput="saveSettings()" /></div>
+      </div>
+      <div id="geminiSettings" class="hidden">
+        <div class="field"><label>Klucz API Gemini</label><input type="password" id="sGeminiKey" placeholder="AIza..." oninput="saveSettings()" /></div>
+        <div class="field"><label>Model Gemini</label><input type="text" id="sGeminiModel" value="gemini-2.5-flash" oninput="saveSettings()" /></div>
+      </div>
+      <div class="hint">Klucze zapisują się wyłącznie lokalnie (<code>localStorage</code>).</div>
+    </div>
+
+    <div class="card">
+      <div class="field"><label>Kopia zapasowa (iCloud / Pliki)</label></div>
+      <div class="row-2">
+        <button class="btn btn-secondary" type="button" onclick="exportArchive()">Eksportuj JSON</button>
+        <button class="btn btn-secondary" type="button" onclick="document.getElementById('importInput').click()">Importuj JSON</button>
+      </div>
+      <input type="file" id="importInput" accept=".json,application/json" class="hidden" onchange="importArchive(event)" />
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button class="active" onclick="switchTab('add', this)"><span class="icon">📷</span><span>Dodaj</span></button>
+  <button onclick="switchTab('archive', this)"><span class="icon">🪶</span><span>Archiwum (<span id="countBadge">0</span>)</span></button>
+  <button onclick="switchTab('settings', this)"><span class="icon">⚙️</span><span>Ustawienia</span></button>
+</nav>
+
+<script>
+  const DB_NAME = "PtasznikDB", STORE_NAME = "birds";
+  let db, currentImageBase64 = "";
+
+  function initDB() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = e => {
+        if (!e.target.result.objectStoreNames.contains(STORE_NAME)) {
+          e.target.result.createObjectStore(STORE_NAME, { keyPath: "id" });
+        }
+      };
+      r.onsuccess = e => { db = e.target.result; renderArchive(); res(db); };
+      r.onerror = () => rej(r.error);
+    });
+  }
+
+  function loadSettings() {
+    const s = JSON.parse(localStorage.getItem("ptasznik_settings") || "{}");
+    sProvider.value = s.provider || "grok";
+    sGrokKey.value = s.grokKey || "";
+    sGrokModel.value = s.grokModel || "grok-4.1-fast";
+    sGeminiKey.value = s.geminiKey || "";
+    sGeminiModel.value = s.geminiModel || "gemini-2.5-flash";
+    updateProviderUI();
+  }
+
+  function saveSettings() {
+    localStorage.setItem("ptasznik_settings", JSON.stringify({
+      provider: sProvider.value,
+      grokKey: sGrokKey.value.trim(),
+      grokModel: sGrokModel.value.trim() || "grok-4.1-fast",
+      geminiKey: sGeminiKey.value.trim(),
+      geminiModel: sGeminiModel.value.trim() || "gemini-2.5-flash"
+    }));
+    updateProviderUI();
+  }
+
+  function updateProviderUI() {
+    const p = sProvider.value;
+    grokSettings.classList.toggle("hidden", p !== "grok");
+    geminiSettings.classList.toggle("hidden", p !== "gemini");
+    activeProviderBadge.textContent = { grok: "Grok", gemini: "Gemini", manual: "Ręczny" }[p];
+    analyzeBtn.textContent = p === "manual" ? "Tryb ręczny – wpisz dane poniżej" : "Rozpoznaj ptaka przez AI";
+    analyzeBtn.disabled = !currentImageBase64 || p === "manual";
+  }
+
+  function switchTab(name, btn) {
+    document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+    document.getElementById("tab-" + name).classList.add("active");
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    if (name === "archive") renderArchive();
+  }
+
+  function triggerFile(cam) {
+    if (cam) fileInput.setAttribute("capture", "environment");
+    else fileInput.removeAttribute("capture");
+    fileInput.value = "";
+    fileInput.click();
+  }
+
+  fileInput.addEventListener("change", e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setStatus("Kompresuję zdjęcie...", "info");
+    const r = new FileReader();
+    r.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 1024;
+        let w = img.width, h = img.height;
+        if (w > MAX || h > MAX) {
+          if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+          else { w = Math.round(w * MAX / h); h = MAX; }
+        }
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        currentImageBase64 = c.toDataURL("image/jpeg", 0.78);
+        previewImg.src = currentImageBase64;
+        previewImg.classList.remove("hidden");
+        previewPlaceholder.classList.add("hidden");
+        updateProviderUI();
+        setStatus("Gotowe (" + w + "×" + h + " px).", "ok");
+      };
+      img.src = ev.target.result;
+    };
+    r.readAsDataURL(file);
+  });
+
+  function setStatus(msg, type) {
+    statusMsg.textContent = msg;
+    statusMsg.className = "status-msg " + (type || "");
+  }
+
+  const PROMPT = 'Rozpoznaj gatunek ptaka ze zdjęcia. Zwróć WYŁĄCZNIE poprawny obiekt JSON bez markdowna: {"gatunek_pl":"","gatunek_lac":"","pewnosc_procent":"","siedlisko":"","status_ochrony":"","ciekawostka":""}';
+
+  async function analyzeCurrentImage() {
+    if (!currentImageBase64) return;
+    const s = JSON.parse(localStorage.getItem("ptasznik_settings") || "{}"), p = s.provider || "grok";
+    analyzeBtn.disabled = true;
+    setStatus("Analizuję...", "info");
+    try {
+      let raw = "";
+      if (p === "grok") {
+        if (!s.grokKey) throw new Error("Wklej klucz API Groka w Ustawieniach.");
+        const res = await fetch("https://api.x.ai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + s.grokKey },
+          body: JSON.stringify({
+            model: s.grokModel || "grok-4.1-fast",
+            temperature: 0.1,
+            messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url: currentImageBase64 } }] }]
+          })
+        });
+        if (!res.ok) throw new Error("Błąd API Grok: " + res.status);
+        raw = (await res.json()).choices?.[0]?.message?.content || "";
+      } else if (p === "gemini") {
+        if (!s.geminiKey) throw new Error("Wklej klucz API Gemini w Ustawieniach.");
+        const m = s.geminiModel || "gemini-2.5-flash";
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${s.geminiKey}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: "image/jpeg", data: currentImageBase64.split(",")[1] } }] }],
+            generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
+          })
+        });
+        if (!res.ok) throw new Error("Błąd API Gemini: " + res.status);
+        raw = (await res.json()).candidates?.[0]?.content?.parts?.[0]?.text || "";
+      }
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error("Brak poprawnego JSON.");
+      const d = JSON.parse(match[0]);
+      fName.value = d.gatunek_pl || "";
+      fLatin.value = d.gatunek_lac || "";
+      fConf.value = d.pewnosc_procent || "";
+      fHabitat.value = d.siedlisko || "";
+      fStatus.value = d.status_ochrony || "";
+      fFact.value = d.ciekawostka || "";
+      setStatus("Rozpoznano! Sprawdź i zapisz.", "ok");
+    } catch (err) {
+      setStatus(err.message, "error");
+    } finally {
+      updateProviderUI();
+    }
+  }
+
+  function saveBird() {
+    const name = fName.value.trim();
+    if (!name) { setStatus("Podaj nazwę gatunku.", "error"); return; }
+    const entry = {
+      id: Date.now(),
+      date: new Date().toLocaleDateString("pl-PL"),
+      name,
+      latin: fLatin.value.trim(),
+      conf: fConf.value.trim(),
+      habitat: fHabitat.value.trim(),
+      status: fStatus.value.trim(),
+      fact: fFact.value.trim(),
+      location: fLocation.value.trim(),
+      image: currentImageBase64
+    };
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).put(entry);
+    tx.oncomplete = () => {
+      ["fName","fLatin","fConf","fHabitat","fStatus","fFact","fLocation"].forEach(id => document.getElementById(id).value = "");
+      currentImageBase64 = "";
+      previewImg.removeAttribute("src");
+      previewImg.classList.add("hidden");
+      previewPlaceholder.classList.remove("hidden");
+      updateProviderUI();
+      setStatus("Zapisano!", "ok");
+      renderArchive();
+    };
+  }
+
+  function renderArchive() {
+    if (!db) return;
+    const q = (searchInput.value || "").toLowerCase();
+    const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
+    req.onsuccess = () => {
+      const items = req.result.sort((a, b) => b.id - a.id);
+      countBadge.textContent = items.length;
+      const f = items.filter(b => (b.name + " " + b.latin + " " + b.location + " " + b.fact).toLowerCase().includes(q));
+      archiveList.innerHTML = f.length
+        ? f.map(b => `<div class="card bird-card">${b.image ? `<img class="bird-thumb" src="${b.image}" alt="${b.name}" />` : `<div class="bird-thumb"></div>`}<div class="bird-info"><h3 class="bird-name">${b.name}</h3>${b.latin ? `<div class="bird-latin">${b.latin}</div>` : ""}<div class="bird-meta">${b.date}${b.location ? " • " + b.location : ""}</div><div class="chip-row">${[b.conf,b.status,b.habitat].filter(Boolean).map(x => `<span class="chip">${x}</span>`).join("")}</div>${b.fact ? `<p class="bird-fact">${b.fact}</p>` : ""}<button class="delete-link" onclick="deleteBird(${b.id})">Usuń wpis</button></div></div>`).join("")
+        : `<div class="card" style="text-align:center;color:var(--muted);">Brak zapisanych ptaków.</div>`;
+    };
+  }
+
+  function deleteBird(id) {
+    if (!confirm("Usunąć wpis?")) return;
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).delete(id);
+    tx.oncomplete = renderArchive;
+  }
+
+  function exportArchive() {
+    const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
+    req.onsuccess = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(req.result)], { type: "application/json" }));
+      a.download = `ptasznik-archiwum-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    };
+  }
+
+  function importArchive(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = ev => {
+      const items = JSON.parse(ev.target.result);
+      if (!Array.isArray(items)) return alert("Zły format.");
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      items.forEach(i => { if (i.id && i.name) tx.objectStore(STORE_NAME).put(i); });
+      tx.oncomplete = () => { renderArchive(); alert("Zaimportowano: " + items.length); };
+    };
+    r.readAsText(file);
+  }
+
+  loadSettings();
+  initDB();
+</script>
+</body>
+</html>
