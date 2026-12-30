@@ -242,7 +242,7 @@
       </div>
       <div id="geminiSettings" class="hidden">
         <div class="field"><label>Klucz API Gemini (AQ.Ab8...)</label><input type="password" id="sGeminiKey" placeholder="AQ.Ab8..." oninput="saveSettings()" /></div>
-        <div class="field"><label>Model Gemini</label><input type="text" id="sGeminiModel" value="gemini-2.5-flash" oninput="saveSettings()" /></div>
+        <div class="field"><label>Model Gemini</label><input type="text" id="sGeminiModel" value="gemini-3.5-flash-lite" oninput="saveSettings()" /></div>
         <div class="hint">Wysyła klucz w nagłówku <code>x-goog-api-key</code> na <code>/v1beta/interactions</code>.</div>
       </div>
       <div class="hint">Klucze zapisują się wyłącznie lokalnie (<code>localStorage</code>).</div>
@@ -288,7 +288,7 @@
     sGrokKey.value = s.grokKey || "";
     sGrokModel.value = s.grokModel || "grok-4.1-fast";
     sGeminiKey.value = s.geminiKey || "";
-    sGeminiModel.value = s.geminiModel || "gemini-2.5-flash";
+    sGeminiModel.value = s.geminiModel || "gemini-3.5-flash-lite";
     updateProviderUI();
   }
 
@@ -298,7 +298,7 @@
       grokKey: sGrokKey.value.trim(),
       grokModel: sGrokModel.value.trim() || "grok-4.1-fast",
       geminiKey: sGeminiKey.value.trim(),
-      geminiModel: sGeminiModel.value.trim() || "gemini-2.5-flash"
+      geminiModel: sGeminiModel.value.trim() || "gemini-3.5-flash-lite"
     }));
     updateProviderUI();
   }
@@ -403,7 +403,7 @@
         raw = (await res.json()).choices?.[0]?.message?.content || "";
       } else if (p === "gemini") {
         if (!s.geminiKey) throw new Error("Wklej klucz API Gemini w Ustawieniach.");
-        const model = (s.geminiModel || "gemini-2.5-flash").trim();
+        const model = (s.geminiModel || "gemini-3.5-flash-lite").trim();
         const base64Clean = currentImageBase64.split(",")[1];
         const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
